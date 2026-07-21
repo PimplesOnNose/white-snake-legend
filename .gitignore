@@ -17,3 +17,6 @@ Thumbs.db
 
 # GitHub workflows (pushed separately via API)
 .github/workflows/
+
+# Not needed
+.github/
