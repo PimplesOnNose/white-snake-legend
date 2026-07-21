@@ -2,7 +2,7 @@
 
 > *A bilingual web experience — one of China's most beloved folktales, retold for the modern age.*
 
-[![Live Demo](https://img.shields.io/badge/Live-Demo-9B1B30?style=flat-square)](https://pi-squared-ai.github.io/white-snake-legend/)
+[![Live Demo](https://img.shields.io/badge/Live-Demo-9B1B30?style=flat-square)](https://pimplesonnose.github.io/white-snake-legend/)
 [![MIT License](https://img.shields.io/badge/License-MIT-C9A96E?style=flat-square)](LICENSE)
 
 ---
