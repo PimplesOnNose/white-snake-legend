@@ -1,6 +1,6 @@
 /**
  * 白蛇传 — The Legend of the White Snake
- * Application Logic
+ * Application Logic — Fixed & Simplified
  */
 (function () {
     'use strict';
@@ -12,7 +12,7 @@
         totalChapters: STORY.chapters.length,
         isPlaying: false,
         autoPlay: false,
-        audioInitialized: false,
+        currentAudioChapter: -1
     };
 
     // ===== DOM REFS =====
@@ -29,84 +29,31 @@
     const langZh = $('#langZh');
     const autoplayBtn = $('#autoplayBtn');
 
-    // ===== LANG DATA HELPERS =====
-    function getLangData() {
-        return state.lang;
+    // ===== HELPERS =====
+    function toChineseNum(n) {
+        return ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'][n] || String(n);
     }
 
-    function processChineseWithPinyin(text, pinyin) {
-        // Build ruby annotations for Chinese text
-        // Split text and pinyin by sentences
-        const sentences = text.split(/([。！？，、；：])/);
-        const pinyinSentences = pinyin.split(/([。！？，、；：])/);
-
-        let result = '';
+    /**
+     * Build Chinese text with ruby pinyin annotations.
+     * Matches Hanzi characters 1:1 with pinyin words from the full pinyin string.
+     */
+    function buildZhWithRuby(zhText, pinyinText) {
+        const cleanPinyin = pinyinText.replace(/[。！？，、；：\s]+/g, ' ').trim();
+        const pinyinWords = cleanPinyin.split(/\s+/);
+        const chars = [...zhText];
         let pIdx = 0;
+        let result = '';
 
-        for (let i = 0; i < sentences.length; i++) {
-            const sentence = sentences[i];
-            if (!sentence) continue;
-
-            // Punctuation
-            if (/^[。！？，、；：]$/.test(sentence)) {
-                result += sentence;
-                if (pIdx < pinyinSentences.length && pinyinSentences[pIdx] === sentence) {
-                    pIdx++;
-                }
-                continue;
-            }
-
-            const pinyinStr = pIdx < pinyinSentences.length ? pinyinSentences[pIdx] : '';
-            pIdx++;
-
-            // Split sentence into characters
-            const chars = [...sentence];
-            const pinyinWords = pinyinStr.trim().split(/\s+/);
-
-            let charIdx = 0;
-            let pinyinWordIdx = 0;
-
-            while (charIdx < chars.length) {
-                const ch = chars[charIdx];
-                // Non-Chinese characters
-                if (!/[\u4e00-\u9fff]/.test(ch)) {
-                    result += ch;
-                    charIdx++;
-                    continue;
-                }
-
-                // Chinese character — find its pinyin
-                let py = '';
-                if (pinyinWordIdx < pinyinWords.length) {
-                    py = pinyinWords[pinyinWordIdx];
-                    pinyinWordIdx++;
-                }
-
-                // Handle multi-character words where pinyin is combined
-                // Check if this char is part of a multi-char word
-                let charCount = 1;
-                while (charIdx + charCount < chars.length &&
-                       /[\u4e00-\u9fff]/.test(chars[charIdx + charCount]) &&
-                       pinyinWordIdx < pinyinWords.length) {
-                    // Check if next chars seem part of same word by looking ahead
-                    // For simplicity, we'll do character-by-character pinyin for known ones
-                    break;
-                }
-
-                if (py) {
-                    result += `<ruby>${ch}<rt>${py}</rt></ruby>`;
-                } else {
-                    result += ch;
-                }
-                charIdx++;
-            }
-
-            // Add remaining pinyin words
-            if (pinyinWordIdx < pinyinWords.length) {
-                // These are extra, append as pinyin line
+        for (const ch of chars) {
+            if (/[\u4e00-\u9fff]/.test(ch)) {
+                const py = pIdx < pinyinWords.length ? pinyinWords[pIdx] : '';
+                pIdx++;
+                result += py ? `<ruby>${ch}<rt>${py}</rt></ruby>` : ch;
+            } else {
+                result += ch;
             }
         }
-
         return result;
     }
 
@@ -118,49 +65,33 @@
             const chapter = document.createElement('article');
             chapter.className = `story-chapter ${idx === 0 ? 'active' : ''}`;
             chapter.dataset.chapter = ch.id;
-            chapter.setAttribute('role', 'tabpanel');
-            chapter.setAttribute('aria-label', `Chapter ${ch.id}: ${ch.title.en}`);
 
-            // Process Chinese text with ruby annotations
-            const zhHtml = ch.content.zh.split('\n').filter(Boolean).map(line => {
-                // Split by sentences and process
-                let processed = processChineseWithPinyin(line, '');
-                return `<p class="zh-text">${processed}</p>`;
-            }).join('');
-
-            // Pinyin as separate line
-            const pinyinPara = `<p class="pinyin-line">${ch.content.pinyin}</p>`;
+            // Build Chinese HTML with ruby annotations
+            const zhWithRuby = buildZhWithRuby(ch.content.zh, ch.content.pinyin);
+            const englishText = ch.content.en;
 
             chapter.innerHTML = `
                 <div class="chapter-badge">
                     <span class="chapter-num">Chapter ${ch.id} · 第${toChineseNum(ch.id)}章</span>
                 </div>
 
-                <!-- Illustration -->
                 <div class="illustration-frame">
-                    <img
-                        src="images/${ch.image}"
-                        alt="${ch.title.en} — ${ch.title.zh}"
-                        loading="${idx === 0 ? 'eager' : 'lazy'}"
-                        width="1024"
-                        height="768"
-                    >
+                    <img src="images/${ch.image}"
+                         alt="${ch.title.en} — ${ch.title.zh}"
+                         loading="${idx === 0 ? 'eager' : 'lazy'}"
+                         width="1024" height="768">
                     <div class="illustration-vignette"></div>
                 </div>
 
-                <!-- Titles -->
                 <div class="chapter-titles">
                     <h2 class="chapter-title-en">${ch.title.en}</h2>
                     <h2 class="chapter-title-zh">${ch.title.zh}</h2>
                     <p class="chapter-title-pinyin">${ch.title.pinyin}</p>
                 </div>
 
-                <!-- Audio control -->
                 <div class="chapter-audio">
-                    <button class="audio-play-btn" data-chapter="${ch.id}" aria-label="Play narration for chapter ${ch.id}">
-                        <svg viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M8 5v14l11-7z"/>
-                        </svg>
+                    <button class="audio-play-btn" data-chapter="${ch.id}" aria-label="Play chapter ${ch.id}">
+                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
                     </button>
                     <div class="audio-progress" data-chapter="${ch.id}">
                         <div class="audio-progress-fill" data-chapter="${ch.id}"></div>
@@ -168,255 +99,106 @@
                     <span class="audio-time" data-chapter="${ch.id}">0:00</span>
                 </div>
 
-                <!-- Divider -->
                 <div class="chapter-divider">
                     <span class="divider-line"></span>
                     <span class="divider-icon">◈</span>
                     <span class="divider-line"></span>
                 </div>
 
-                <!-- Content -->
                 <div class="chapter-content">
                     <div class="content-en">
-                        <p>${ch.content.en}</p>
+                        <p>${englishText}</p>
                     </div>
                     <div class="content-zh">
-                        ${zhHtml}
-                        ${pinyinPara}
+                        <p class="zh-text">${zhWithRuby}</p>
+                        <p class="pinyin-line">${ch.content.pinyin}</p>
                     </div>
                 </div>
             `;
 
             storyEl.appendChild(chapter);
         });
-
-        // Re-build the content for proper ruby
-        rebuildRubyAnnotations();
-    }
-
-    function toChineseNum(n) {
-        const map = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
-        return map[n] || String(n);
-    }
-
-    function rebuildRubyAnnotations() {
-        // Process each chapter's Chinese content for proper pinyin
-        STORY.chapters.forEach((ch, idx) => {
-            const chapterEl = storyEl.querySelector(`[data-chapter="${ch.id}"]`);
-            if (!chapterEl) return;
-
-            const zhParas = chapterEl.querySelectorAll('.zh-text');
-            const zhSentences = splitIntoZhSentences(ch.content.zh);
-            const pinyinParts = ch.content.pinyin.split(/([。！？，、；：])/).filter(Boolean);
-
-            zhParas.forEach((para, pIdx) => {
-                const sentence = zhSentences[pIdx] || '';
-                const sentencePinyin = getSentencePinyin(sentence, ch.content.pinyin);
-                if (sentence) {
-                    const withRuby = sentenceToRuby(sentence, sentencePinyin);
-                    para.innerHTML = withRuby;
-                }
-            });
-        });
-    }
-
-    function splitIntoZhSentences(text) {
-        // Split into sentences, keeping punctuation attached
-        const result = [];
-        let current = '';
-        for (const ch of text) {
-            current += ch;
-            if (/[。！？]/.test(ch)) {
-                result.push(current.trim());
-                current = '';
-            }
-        }
-        if (current.trim()) result.push(current.trim());
-        return result;
-    }
-
-    function getSentencePinyin(sentence, fullPinyin) {
-        // Find the pinyin corresponding to a sentence by matching
-        // Simplified: return empty, we'll build it from the full pinyin
-        return '';
-    }
-
-    function sentenceToRuby(sentence, pinyinHint) {
-        // Simplified ruby annotation — char by char
-        // For a production app, we'd use a proper pinyin library
-        // Here we just return the sentence without ruby for now,
-        // and show pinyin in a separate line instead
-        let result = '';
-        for (const ch of sentence) {
-            if (/[\u4e00-\u9fff]/.test(ch)) {
-                result += `<ruby>${ch}<rt></rt></ruby>`;
-            } else {
-                result += ch;
-            }
-        }
-        return result;
-    }
-
-    // ===== BETTER RUBY IMPLEMENTATION =====
-    // We'll use a simpler approach: character-level pinyin from the full pinyin string
-
-    function buildZhWithRuby(zhText, pinyinText) {
-        // Remove punctuation from pinyin for matching
-        const cleanPinyin = pinyinText.replace(/[。！？，、；：]/g, '').trim();
-        const pinyinWords = cleanPinyin.split(/\s+/);
-
-        const chars = [...zhText];
-        let pIdx = 0;
-        let result = '';
-
-        for (let i = 0; i < chars.length; i++) {
-            const ch = chars[i];
-            if (/[\u4e00-\u9fff]/.test(ch)) {
-                const py = pIdx < pinyinWords.length ? pinyinWords[pIdx] : '';
-                pIdx++;
-                result += `<ruby>${ch}<rt>${py}</rt></ruby>`;
-            } else {
-                result += ch;
-            }
-        }
-
-        return result;
-    }
-
-    function updateChapterContent() {
-        STORY.chapters.forEach((ch) => {
-            const chapterEl = storyEl.querySelector(`[data-chapter="${ch.id}"]`);
-            if (!chapterEl) return;
-
-            const zhContainer = chapterEl.querySelector('.content-zh');
-
-            // Rebuild with proper ruby
-            const sentences = splitZhSentences(ch.content.zh);
-            const zhHtml = sentences.map(s => {
-                const withRuby = buildZhWithRuby(s, ch.content.pinyin);
-                return `<p class="zh-text">${withRuby}</p>`;
-            }).join('');
-
-            const pinyinPara = `<p class="pinyin-line">${ch.content.pinyin}</p>`;
-            zhContainer.innerHTML = zhHtml + pinyinPara;
-        });
-    }
-
-    function splitZhSentences(text) {
-        const result = [];
-        let current = '';
-        for (const ch of text) {
-            current += ch;
-            if (/[。！？]/.test(ch)) {
-                result.push(current);
-                current = '';
-            }
-        }
-        if (current.trim()) result.push(current);
-        return result;
     }
 
     // ===== NAVIGATION =====
     function goToChapter(idx) {
         if (idx < 0 || idx >= state.totalChapters) return;
+        if (idx === state.currentChapter) return;
 
         state.currentChapter = idx;
 
-        // Update chapters visibility
+        // Stop any playing audio
+        if (state.isPlaying) {
+            audioPlayer.pause();
+            state.isPlaying = false;
+            updateAllPlayButtons();
+        }
+
         $$('.story-chapter').forEach((el, i) => {
             el.classList.toggle('active', i === idx);
             el.style.display = i === idx ? 'block' : 'none';
         });
 
-        // Update bridge dots
         $$('.bridge-dot').forEach((dot, i) => {
             dot.classList.toggle('active', i === idx);
             dot.classList.toggle('visited', i < idx);
+            dot.setAttribute('aria-selected', i === idx);
         });
 
-        // Update moon phase
         updateMoonPhase();
-
-        // Update buttons
         prevBtn.disabled = idx === 0;
         nextBtn.disabled = idx === state.totalChapters - 1;
 
-        // Scroll to top of story
+        // Reset all audio progress displays
+        $$('.audio-progress-fill').forEach(el => el.style.width = '0%');
+        $$('.audio-time').forEach(el => el.textContent = '0:00');
+
         storyEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-        // Auto-play if enabled
-        if (state.autoPlay && state.audioInitialized) {
-            playChapter(idx);
-        } else if (state.autoPlay) {
-            // Initialize first play
-            playChapter(idx);
+        // Auto-play
+        if (state.autoPlay) {
+            setTimeout(() => playChapter(idx), 600);
         }
     }
 
     // ===== MOON PHASE =====
     function updateMoonPhase() {
         const progress = (state.currentChapter + 1) / state.totalChapters;
-        const angle = progress * 360;
-        const rad = (angle - 90) * Math.PI / 180;
-        const x = 20 + 18 * Math.cos(rad);
-        const y = 20 + 18 * Math.sin(rad);
-
-        // Draw crescent moon — arc from one point to another
-        const largeArc = progress > 0.5 ? 1 : 0;
-        const sweep = 1;
+        const cx = 20, cy = 20, r = 18;
 
         if (progress <= 0.5) {
-            // Waxing crescent: right side lit
-            const startAngle = 90;
-            const endAngle = 90 - progress * 360;
-            const sr = (startAngle - 90) * Math.PI / 180;
-            const er = (endAngle - 90) * Math.PI / 180;
-            const sx = 20 + 18 * Math.cos(sr);
-            const sy = 20 + 18 * Math.sin(sr);
-            const ex = 20 + 18 * Math.cos(er);
-            const ey = 20 + 18 * Math.sin(er);
-
+            const pct = progress * 2; // 0 to 1
+            const angle = pct * Math.PI;
+            const ex = cx + r * Math.cos(angle - Math.PI / 2);
+            const ey = cy + r * Math.sin(angle - Math.PI / 2);
             moonPath.setAttribute('d',
-                `M${sx} ${sy} A18 18 0 ${progress > 0.25 ? 1 : 0} 1 ${ex} ${ey} ` +
-                `A18 18 0 0 0 ${sx} ${sy}`
+                `M${cx} ${cy - r} A${r} ${r} 0 ${pct > 0.5 ? 1 : 0} 1 ${ex} ${ey} A${r} ${r} 0 0 0 ${cx} ${cy - r}`
             );
         } else {
-            // Waning crescent: left side lit
-            const p2 = progress - 0.5;
-            const startAngle = 90;
-            const endAngle = 90 - p2 * 360;
-            const sr2 = (startAngle - 90) * Math.PI / 180;
-            const er2 = (endAngle - 90) * Math.PI / 180;
-            const sx2 = 20 + 18 * Math.cos(sr2);
-            const sy2 = 20 + 18 * Math.sin(sr2);
-            const ex2 = 20 + 18 * Math.cos(er2);
-            const ey2 = 20 + 18 * Math.sin(er2);
-
+            const pct = (progress - 0.5) * 2;
+            const angle = pct * Math.PI;
+            const ex = cx + r * Math.cos(Math.PI - angle);
+            const ey = cy + r * Math.sin(Math.PI - angle);
             moonPath.setAttribute('d',
-                `M${sx2} ${sy2} A18 18 0 ${p2 > 0.25 ? 1 : 0} 0 ${ex2} ${ey2} ` +
-                `A18 18 0 0 1 ${sx2} ${sy2}`
+                `M${cx} ${cy - r} A${r} ${r} 0 ${pct > 0.5 ? 1 : 0} 0 ${ex} ${ey} A${r} ${r} 0 0 1 ${cx} ${cy - r}`
             );
         }
     }
 
-    // ===== BRIDGE NAVIGATION =====
+    // ===== BRIDGE NAV =====
     function renderBridgeDots() {
         bridgeDots.innerHTML = '';
         STORY.chapters.forEach((ch, idx) => {
             const dot = document.createElement('button');
             dot.className = `bridge-dot ${idx === 0 ? 'active' : ''}`;
-            dot.setAttribute('role', 'tab');
-            dot.setAttribute('aria-label', `Go to chapter ${ch.id}: ${ch.title.en}`);
+            dot.setAttribute('aria-label', `Chapter ${ch.id}: ${ch.title.en}`);
             dot.setAttribute('aria-selected', idx === 0);
-            dot.dataset.index = idx;
             dot.addEventListener('click', () => goToChapter(idx));
             bridgeDots.appendChild(dot);
         });
     }
 
     // ===== AUDIO =====
-    let currentAudioChapter = -1;
-
     function getAudioSrc(chapterId) {
         const lang = state.lang;
         return `audio/${lang === 'zh' ? 'zh' : 'en'}/chapter-${chapterId}.mp3`;
@@ -426,14 +208,15 @@
         const ch = STORY.chapters[idx];
         if (!ch) return;
 
-        state.audioInitialized = true;
-        currentAudioChapter = idx;
-
+        state.currentAudioChapter = idx;
         const src = getAudioSrc(ch.id);
+
         audioPlayer.src = src;
+        audioPlayer.currentTime = 0;
+
         audioPlayer.play().then(() => {
             state.isPlaying = true;
-            updatePlayButtons(idx, true);
+            updateAllPlayButtons();
         }).catch(err => {
             console.warn('Audio play failed:', err);
             state.isPlaying = false;
@@ -444,51 +227,52 @@
         const ch = STORY.chapters[idx];
         if (!ch) return;
 
-        if (state.isPlaying && currentAudioChapter === idx) {
+        if (state.isPlaying && state.currentAudioChapter === idx) {
             audioPlayer.pause();
             state.isPlaying = false;
-            updatePlayButtons(idx, false);
-        } else if (currentAudioChapter === idx) {
+        } else if (state.currentAudioChapter === idx) {
             audioPlayer.play().then(() => {
                 state.isPlaying = true;
-                updatePlayButtons(idx, true);
-            });
+            }).catch(() => { state.isPlaying = false; });
         } else {
             playChapter(idx);
         }
+        updateAllPlayButtons();
     }
 
-    function updatePlayButtons(chapterId, playing) {
+    function updateAllPlayButtons() {
         $$('.audio-play-btn').forEach(btn => {
             const cid = parseInt(btn.dataset.chapter);
-            const isCurrent = cid === chapterId;
+            const isCurrent = cid === state.currentAudioChapter;
+            const isOn = isCurrent && state.isPlaying;
 
-            if (isCurrent) {
-                btn.classList.toggle('playing', playing);
-                btn.innerHTML = playing
-                    ? `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>`
-                    : `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>`;
-                btn.setAttribute('aria-label', playing
-                    ? `Pause narration for chapter ${cid}`
-                    : `Play narration for chapter ${cid}`);
-            } else if (playing === false || !playing) {
-                btn.classList.remove('playing');
-                btn.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>`;
+            btn.classList.toggle('playing', isOn);
+            btn.innerHTML = isOn
+                ? `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>`
+                : `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>`;
+            btn.setAttribute('aria-label', isOn ? 'Pause' : 'Play');
+        });
+
+        // Reset progress for non-current chapters
+        $$('.audio-progress-fill').forEach(el => {
+            const cid = parseInt(el.dataset.chapter);
+            if (cid !== state.currentAudioChapter || !state.isPlaying) {
+                // Don't reset if we're just pausing
             }
         });
     }
 
-    // Audio player events
+    // ---- Audio event listeners ----
     audioPlayer.addEventListener('timeupdate', () => {
-        if (currentAudioChapter < 0) return;
-        const ch = STORY.chapters[currentAudioChapter];
+        if (state.currentAudioChapter < 0 || !audioPlayer.duration) return;
+        const ch = STORY.chapters[state.currentAudioChapter];
         if (!ch) return;
 
-        const progress = audioPlayer.currentTime / audioPlayer.duration;
-        const fill = document.querySelector(`.audio-progress-fill[data-chapter="${ch.id}"]`);
-        if (fill) fill.style.width = `${Math.min(progress * 100, 100)}%`;
+        const pct = audioPlayer.currentTime / audioPlayer.duration;
+        const fill = $(`.audio-progress-fill[data-chapter="${ch.id}"]`);
+        if (fill) fill.style.width = `${Math.min(pct * 100, 100)}%`;
 
-        const timeEl = document.querySelector(`.audio-time[data-chapter="${ch.id}"]`);
+        const timeEl = $(`.audio-time[data-chapter="${ch.id}"]`);
         if (timeEl) {
             const m = Math.floor(audioPlayer.currentTime / 60);
             const s = Math.floor(audioPlayer.currentTime % 60);
@@ -497,72 +281,77 @@
     });
 
     audioPlayer.addEventListener('ended', () => {
+        const chIdx = state.currentAudioChapter;
         state.isPlaying = false;
-        const ch = STORY.chapters[currentAudioChapter];
+        updateAllPlayButtons();
+
+        // Reset progress
+        const ch = STORY.chapters[chIdx];
         if (ch) {
-            updatePlayButtons(currentAudioChapter, false);
-            // Reset progress
-            const fill = document.querySelector(`.audio-progress-fill[data-chapter="${ch.id}"]`);
+            const fill = $(`.audio-progress-fill[data-chapter="${ch.id}"]`);
             if (fill) fill.style.width = '0%';
         }
 
-        if (state.autoPlay && currentAudioChapter < state.totalChapters - 1) {
-            // Auto-advance to next chapter
-            setTimeout(() => {
-                goToChapter(currentAudioChapter + 1);
-            }, 1500);
+        if (state.autoPlay && chIdx < state.totalChapters - 1) {
+            setTimeout(() => goToChapter(chIdx + 1), 1200);
         }
     });
 
     audioPlayer.addEventListener('error', () => {
-        console.warn('Audio error — file may not exist');
         state.isPlaying = false;
-        if (currentAudioChapter >= 0) {
-            updatePlayButtons(currentAudioChapter, false);
-        }
+        updateAllPlayButtons();
     });
 
-    // Click on progress bar to seek
+    // ---- Click on progress bar to seek ----
     document.addEventListener('click', (e) => {
-        const progressBar = e.target.closest('.audio-progress');
-        if (!progressBar) return;
-        const chId = parseInt(progressBar.dataset.chapter);
-        if (chId !== STORY.chapters[currentAudioChapter]?.id) return;
+        const bar = e.target.closest('.audio-progress');
+        if (!bar) return;
+        const cid = parseInt(bar.dataset.chapter);
+        if (cid !== state.currentAudioChapter) return;
+        if (!audioPlayer.duration) return;
 
-        const rect = progressBar.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        const pct = x / rect.width;
-        if (audioPlayer.duration) {
-            audioPlayer.currentTime = pct * audioPlayer.duration;
-        }
+        const rect = bar.getBoundingClientRect();
+        const pct = (e.clientX - rect.left) / rect.width;
+        audioPlayer.currentTime = pct * audioPlayer.duration;
+    });
+
+    // ---- Play button clicks ----
+    document.addEventListener('click', (e) => {
+        const btn = e.target.closest('.audio-play-btn');
+        if (!btn) return;
+        const cid = parseInt(btn.dataset.chapter);
+        togglePlay(STORY.chapters.findIndex(c => c.id === cid));
+    });
+
+    // ===== NAV BUTTON CLICK HANDLERS =====
+    prevBtn.addEventListener('click', () => {
+        if (state.currentChapter > 0) goToChapter(state.currentChapter - 1);
+    });
+
+    nextBtn.addEventListener('click', () => {
+        if (state.currentChapter < state.totalChapters - 1) goToChapter(state.currentChapter + 1);
     });
 
     // ===== LANGUAGE TOGGLE =====
     function setLang(lang) {
         state.lang = lang;
         document.documentElement.dataset.lang = lang;
+        document.documentElement.lang = lang;
 
         langEn.classList.toggle('active', lang === 'en');
         langEn.setAttribute('aria-pressed', lang === 'en');
         langZh.classList.toggle('active', lang === 'zh');
         langZh.setAttribute('aria-pressed', lang === 'zh');
 
-        // Update HTML lang attribute for accessibility
-        document.documentElement.lang = lang;
-
-        // Update audio source if currently playing
-        if (state.isPlaying && currentAudioChapter >= 0) {
-            const ch = STORY.chapters[currentAudioChapter];
+        // Switch audio if currently playing
+        if (state.isPlaying && state.currentAudioChapter >= 0) {
+            const ch = STORY.chapters[state.currentAudioChapter];
             if (ch) {
-                const newSrc = getAudioSrc(ch.id);
-                const wasPlaying = !audioPlayer.paused;
-                const currentTime = audioPlayer.currentTime;
-
-                audioPlayer.src = newSrc;
-                audioPlayer.currentTime = currentTime;
-                if (wasPlaying) {
-                    audioPlayer.play().catch(() => {});
-                }
+                const src = getAudioSrc(ch.id);
+                const ct = audioPlayer.currentTime;
+                audioPlayer.src = src;
+                audioPlayer.currentTime = ct;
+                audioPlayer.play().catch(() => {});
             }
         }
     }
@@ -576,67 +365,51 @@
         autoplayBtn.classList.toggle('active', state.autoPlay);
         autoplayBtn.setAttribute('aria-label',
             state.autoPlay ? 'Disable auto-play' : 'Enable auto-play');
+
+        if (state.autoPlay && !state.isPlaying) {
+            playChapter(state.currentChapter);
+        }
     }
 
     autoplayBtn.addEventListener('click', toggleAutoplay);
 
-    // ===== WATER RIPPLE EFFECT =====
-    function createRipple(e) {
+    // ===== WATER RIPPLE =====
+    document.addEventListener('click', (e) => {
+        if (e.target.closest('button') || e.target.closest('a') ||
+            e.target.closest('.audio-progress') || e.target.closest('.ctrl-btn')) return;
         const ripple = document.createElement('div');
         ripple.className = 'ripple';
         ripple.style.left = `${e.clientX}px`;
         ripple.style.top = `${e.clientY}px`;
         document.body.appendChild(ripple);
-
-        setTimeout(() => {
-            ripple.remove();
-        }, 1000);
-    }
-
-    document.addEventListener('click', (e) => {
-        // Only create ripple on non-interactive elements
-        const target = e.target;
-        if (target.closest('button') || target.closest('a') ||
-            target.closest('.audio-progress') || target.closest('.ctrl-btn')) {
-            return;
-        }
-        createRipple(e);
+        setTimeout(() => ripple.remove(), 1000);
     });
 
     // ===== LOTUS PETALS =====
     function createPetals() {
         const container = document.getElementById('petals');
-        const count = 8;
-
-        for (let i = 0; i < count; i++) {
-            const petal = document.createElement('div');
-            petal.className = 'petal';
-            const size = 10 + Math.random() * 12;
-            petal.style.width = `${size}px`;
-            petal.style.height = `${size * 1.4}px`;
-            petal.style.left = `${Math.random() * 100}%`;
-            petal.style.animationDuration = `${18 + Math.random() * 20}s`;
-            petal.style.animationDelay = `${Math.random() * 30}s`;
-            petal.style.opacity = '0.2';
-            petal.style.background = ['var(--lotus-pink)', 'var(--lotus-light)', 'var(--gold)'][
-                Math.floor(Math.random() * 3)
-            ];
-            container.appendChild(petal);
+        for (let i = 0; i < 8; i++) {
+            const p = document.createElement('div');
+            p.className = 'petal';
+            const s = 10 + Math.random() * 12;
+            p.style.width = `${s}px`;
+            p.style.height = `${s * 1.4}px`;
+            p.style.left = `${Math.random() * 100}%`;
+            p.style.animationDuration = `${18 + Math.random() * 20}s`;
+            p.style.animationDelay = `${Math.random() * 30}s`;
+            p.style.background = ['var(--lotus-pink)', 'var(--lotus-light)', 'var(--gold)'][Math.floor(Math.random() * 3)];
+            container.appendChild(p);
         }
     }
 
-    // ===== KEYBOARD NAVIGATION =====
+    // ===== KEYBOARD =====
     document.addEventListener('keydown', (e) => {
         if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
             e.preventDefault();
-            if (state.currentChapter < state.totalChapters - 1) {
-                goToChapter(state.currentChapter + 1);
-            }
+            if (state.currentChapter < state.totalChapters - 1) goToChapter(state.currentChapter + 1);
         } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
             e.preventDefault();
-            if (state.currentChapter > 0) {
-                goToChapter(state.currentChapter - 1);
-            }
+            if (state.currentChapter > 0) goToChapter(state.currentChapter - 1);
         } else if (e.key === ' ') {
             e.preventDefault();
             togglePlay(state.currentChapter);
@@ -645,31 +418,18 @@
         }
     });
 
-    // ===== SWIPE SUPPORT =====
+    // ===== SWIPE =====
     let touchStartX = 0;
-    let touchEndX = 0;
-
     document.addEventListener('touchstart', (e) => {
         touchStartX = e.changedTouches[0].screenX;
     }, { passive: true });
-
     document.addEventListener('touchend', (e) => {
-        touchEndX = e.changedTouches[0].screenX;
-        handleSwipe();
-    }, { passive: true });
-
-    function handleSwipe() {
-        const threshold = 80;
-        const diff = touchStartX - touchEndX;
-
-        if (Math.abs(diff) > threshold) {
-            if (diff > 0 && state.currentChapter < state.totalChapters - 1) {
-                goToChapter(state.currentChapter + 1);
-            } else if (diff < 0 && state.currentChapter > 0) {
-                goToChapter(state.currentChapter - 1);
-            }
+        const diff = touchStartX - e.changedTouches[0].screenX;
+        if (Math.abs(diff) > 80) {
+            if (diff > 0 && state.currentChapter < state.totalChapters - 1) goToChapter(state.currentChapter + 1);
+            else if (diff < 0 && state.currentChapter > 0) goToChapter(state.currentChapter - 1);
         }
-    }
+    }, { passive: true });
 
     // ===== INIT =====
     function init() {
@@ -677,18 +437,15 @@
         renderBridgeDots();
         updateMoonPhase();
         createPetals();
-
-        // Set initial language
         setLang('en');
 
-        // Initial chapter
-        goToChapter(0);
-
-        // Keyboard shortcut hint
-        console.log('🎋 Keyboard shortcuts: ← → navigate · Space toggle audio · A toggle auto-play');
+        // Show first chapter
+        $$('.story-chapter').forEach((el, i) => {
+            el.style.display = i === 0 ? 'block' : 'none';
+        });
+        prevBtn.disabled = true;
     }
 
-    // Start when DOM is ready
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init);
     } else {

@@ -622,24 +622,26 @@ ruby {
 rt {
     font-family: var(--font-ui);
     font-size: 0.55rem;
-    font-weight: 300;
-    color: var(--mist-grey);
+    font-weight: 400;
+    color: var(--text-light);
     letter-spacing: 0.03em;
     text-align: center;
     -webkit-text-emphasis: none;
     text-emphasis: none;
+    opacity: 0.75;
 }
 
 /* Pinyin-only line */
 .pinyin-line {
     font-family: var(--font-ui);
-    font-size: 0.75rem;
-    font-weight: 200;
-    color: var(--text-mist);
+    font-size: 0.8rem;
+    font-weight: 350;
+    color: var(--text-light);
     line-height: 1.6;
     letter-spacing: 0.02em;
     margin-bottom: 1em;
     text-indent: 0;
+    opacity: 0.8;
 }
 
 /* ===========================================================
