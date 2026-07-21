@@ -35,26 +35,11 @@
     }
 
     /**
-     * Build Chinese text with ruby pinyin annotations.
-     * Matches Hanzi characters 1:1 with pinyin words from the full pinyin string.
+     * Strip pinyin from text — plain Chinese characters only.
+     * Pinyin is shown separately as a block below the Chinese text.
      */
-    function buildZhWithRuby(zhText, pinyinText) {
-        const cleanPinyin = pinyinText.replace(/[。！？，、；：\s]+/g, ' ').trim();
-        const pinyinWords = cleanPinyin.split(/\s+/);
-        const chars = [...zhText];
-        let pIdx = 0;
-        let result = '';
-
-        for (const ch of chars) {
-            if (/[\u4e00-\u9fff]/.test(ch)) {
-                const py = pIdx < pinyinWords.length ? pinyinWords[pIdx] : '';
-                pIdx++;
-                result += py ? `<ruby>${ch}<rt>${py}</rt></ruby>` : ch;
-            } else {
-                result += ch;
-            }
-        }
-        return result;
+    function plainChinese(zhText) {
+        return zhText;
     }
 
     // ===== RENDER CHAPTERS =====
@@ -66,8 +51,8 @@
             chapter.className = `story-chapter ${idx === 0 ? 'active' : ''}`;
             chapter.dataset.chapter = ch.id;
 
-            // Build Chinese HTML with ruby annotations
-            const zhWithRuby = buildZhWithRuby(ch.content.zh, ch.content.pinyin);
+            // Chinese text is plain; pinyin shown as a separate block below
+            const zhText = plainChinese(ch.content.zh);
             const englishText = ch.content.en;
 
             chapter.innerHTML = `
@@ -110,7 +95,7 @@
                         <p>${englishText}</p>
                     </div>
                     <div class="content-zh">
-                        <p class="zh-text">${zhWithRuby}</p>
+                        <p class="zh-text">${zhText}</p>
                         <p class="pinyin-line">${ch.content.pinyin}</p>
                     </div>
                 </div>

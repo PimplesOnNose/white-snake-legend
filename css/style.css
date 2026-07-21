@@ -198,6 +198,26 @@ body {
     align-items: center;
     justify-content: space-between;
     gap: 16px;
+    position: relative;
+}
+
+/* Moon phase: left */
+.moon-phase {
+    flex: 0 0 40px;
+}
+
+/* Title: centered, takes remaining space */
+.title-group {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    white-space: nowrap;
+}
+
+/* Controls: right */
+.controls {
+    margin-left: auto;
 }
 
 /* Moon phase */
@@ -206,6 +226,7 @@ body {
     height: 40px;
     flex-shrink: 0;
     cursor: default;
+    z-index: 1;
 }
 
 .moon-svg {
@@ -213,10 +234,9 @@ body {
     height: 100%;
 }
 
-/* Title group */
+/* Title group — centered via absolute positioning in .header-inner */
 .title-group {
-    text-align: center;
-    flex: 1;
+    z-index: 1;
 }
 
 .title-zh {
@@ -239,12 +259,13 @@ body {
     margin-top: 2px;
 }
 
-/* Controls */
+/* Controls — right-aligned via margin-left:auto in .header-inner */
 .controls {
     display: flex;
     align-items: center;
     gap: 10px;
     flex-shrink: 0;
+    z-index: 1;
 }
 
 .lang-toggle {
@@ -605,7 +626,7 @@ body {
     font-size: 1.15rem;
     font-weight: 400;
     color: var(--text);
-    line-height: 2.2;
+    line-height: 2;
     text-indent: 2em;
     margin-bottom: 0.8em;
 }
@@ -614,34 +635,18 @@ body {
     text-indent: 0;
 }
 
-ruby {
-    ruby-align: center;
-    ruby-position: over;
-}
-
-rt {
-    font-family: var(--font-ui);
-    font-size: 0.55rem;
-    font-weight: 400;
-    color: var(--text-light);
-    letter-spacing: 0.03em;
-    text-align: center;
-    -webkit-text-emphasis: none;
-    text-emphasis: none;
-    opacity: 0.75;
-}
-
-/* Pinyin-only line */
+/* Pinyin-only block — below Chinese text */
 .pinyin-line {
     font-family: var(--font-ui);
-    font-size: 0.8rem;
-    font-weight: 350;
-    color: var(--text-light);
-    line-height: 1.6;
-    letter-spacing: 0.02em;
-    margin-bottom: 1em;
+    font-size: 0.85rem;
+    font-weight: 400;
+    color: var(--ink-black);
+    line-height: 1.8;
+    letter-spacing: 0.04em;
+    margin-top: 0.5em;
+    margin-bottom: 0.5em;
     text-indent: 0;
-    opacity: 0.8;
+    opacity: 0.65;
 }
 
 /* ===========================================================
@@ -878,12 +883,29 @@ rt {
     }
 
     .header-inner {
-        flex-wrap: wrap;
-        justify-content: center;
+        flex-wrap: nowrap;
+        justify-content: flex-start;
     }
 
     .moon-phase {
         display: none;
+    }
+
+    .title-group {
+        position: static;
+        transform: none;
+        margin: 0 auto;
+        text-align: center;
+        flex: 1;
+    }
+
+    .title-zh {
+        font-size: 1.5rem;
+    }
+
+    .controls {
+        margin-left: 0;
+        flex-shrink: 0;
     }
 
     .title-zh {
